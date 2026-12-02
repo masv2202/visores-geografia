@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Visor Geográfico - Mareas y Oleaje de Chile</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            height: 100%;
+            font-family: 'Segoe UI', Arial, sans-serif;
+            background: #0b192c;
+        }
+        #mapa {
+            width: 100%;
+            height: 100%;
+        }
+        #panel-superior {
+            position: fixed;
+            top: 14px;
+            left: 54px;
+            background: rgba(11, 25, 44, 0.93);
+            color: #f8fafc;
+            padding: 12px 16px;
+            border-radius: 10px;
+            border: 1px solid rgba(125, 211, 252, 0.25);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+            z-index: 1000;
+            width: 445px;
+            max-width: calc(100vw - 74px);
+            backdrop-filter: blur(6px);
+        }
+        #panel-superior h3 {
+            margin: 0 0 4px 0;
+            font-size: 15px;
+            color: #7dd3fc;
+        }
+        #panel-superior p {
+            margin: 0;
+            font-size: 12px;
+            color: #cbd5e1;
+            line-height: 1.35;
+        }
+        .barra-controles {
+            display: flex;
+            gap: 6px;
+            margin-top: 10px;
+        }
+        .barra-controles input {
+            flex: 1;
+            padding: 7px 10px;
+            border-radius: 7px;
+            border: 1px solid rgba(148, 163, 184, 0.35);
+            background: rgba(15, 38, 66, 0.95);
+            color: #f8fafc;
+            font-size: 12.5px;
+            outline: none;
+        }
+        .barra-controles input::placeholder {
+            color: #94a3b8;
+        }
+        .btn {
+            padding: 7px 11px;
+            border-radius: 7px;
+            border: none;
+            background: #0284c7;
+            color: #ffffff;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .btn:hover {
+            background: #0369a1;
+        }
+        .btn-comparar {
+            background: rgba(30, 58, 95, 0.95);
+            border: 1px solid rgba(125, 211, 252, 0.35);
+            color: #e0f2fe;
+        }
+        .btn-comparar.activo {
+            background: #f59e0b;
+            color: #0b192c;
+            border-color: #fbbf24;
+        }
+        .metricas-grid {
+            display: none;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 8px;
+            margin-top: 10px;
+        }
+        .metrica-box {
+            background: rgba(15, 38, 66, 0.9);
+            border: 1px solid rgba(148, 163, 184, 0.2);
+            border-radius: 7px;
+            padding: 6px 8px;
+            text-align: center;
+        }
+        .metrica-label {
+            font-size: 10px;
+            color: #94a3b8;
+            text-transform: uppercase;
+        }
+        .metrica-valor {
+            font-size: 13.5px;
+            font-weight: 700;
+            color: #f8fafc;
+            margin-top: 2px;
+        }
+        #estado-mar {
+            margin-top: 8px;
+            font-size: 11.5px;
+            padding: 5px 8px;
+            border-radius: 6px;
+            background: rgba(2, 132, 199, 0.22);
+            color: #bae6fd;
+            display: none;
+        }
+        #tabla-comparativa {
+            display: none;
+            width: 100%;
+            margin-top: 10px;
+            border-collapse: collapse;
+            font-size: 11.5px;
+            background: rgba(15, 38, 66, 0.9);
+            border-radius: 7px;
+            overflow: hidden;
+        }
+        #tabla-comparativa th, #tabla-comparativa td {
+            padding: 5px 7px;
+            text-align: center;
+            border-bottom: 1px solid rgba(148, 163, 184, 0.15);
+        }
+        #tabla-comparativa th:first-child, #tabla-comparativa td:first-child {
+            text-align: left;
+            color: #94a3b8;
+        }
+        .badge-a { color: #38bdf8; font-weight: 700; }
+        .badge-b { color: #fb923c; font-weight: 700; }
+        #panel-grafico {
+            position: fixed;
+            bottom: 16px;
+            right: 16px;
+            width: 390px;
+            max-width: calc(100vw - 32px);
+            background: rgba(11, 25, 44, 0.94);
+            color: #f8fafc;
+            padding: 12px 14px;
+            border-radius: 10px;
+            border: 1px solid rgba(125, 211, 252, 0.25);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+            z-index: 1000;
+            display: none;
+            backdrop-filter: blur(6px);
+        }
+        #panel-grafico h4 {
+            margin: 0 0 8px 0;
+            font-size: 13px;
+            color: #e2e8f0;
+            padding-right: 20px;
+        }
+        #cerrar-panel {
+            position: absolute;
+            top: 8px;
+            right: 10px;
+            border: none;
+            background: transparent;
+            font-size: 15px;
+            cursor: pointer;
+            color: #94a3b8;
+        }
+        #cerrar-panel:hover {
+            color: #ffffff;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="mapa"></div>
+
+    <div id="panel-superior">
+        <h3>🌊 Visor Costero de Chile — Mareas y Oleaje</h3>
+        <p id="subtitulo-panel">Busca una caleta o haz clic en cualquier punto del océano para consultar datos reales.</p>
+
+        <div class="barra-controles">
+            <input id="input-caleta" list="lista-caletas" type="text" placeholder="Buscar caleta (ej: Pichilemu, Tongoy...)">
+            <datalist id="lista-caletas"></datalist>
+            <button id="btn-buscar" class="btn" type="button">Ir</button>
+            <button id="btn-comparar" class="btn btn-comparar" type="button" title="Comparar dos puntos de la costa">⚖️ Comparar A vs B</button>
+        </div>
+
+        <div class="metricas-grid" id="metricas-grid">
+            <div class="metrica-box">
+                <div class="metrica-label">Ola</div>
+                <div class="metrica-valor" id="kpi-ola">--</div>
+            </div>
+            <div class="metrica-box">
+                <div class="metrica-label">Período</div>
+                <div class="metrica-valor" id="kpi-periodo">--</div>
+            </div>
+            <div class="metrica-box">
+                <div class="metrica-label">Dirección</div>
+                <div class="metrica-valor" id="kpi-dir">--</div>
+            </div>
+            <div class="metrica-box">
+                <div class="metrica-label">Nivel mar</div>
+                <div class="metrica-valor" id="kpi-marea">--</div>
+            </div>
+        </div>
+        <div id="estado-mar"></div>
+
+        <table id="tabla-comparativa">
+            <thead>
+                <tr>
+                    <th>Variable</th>
+                    <th id="th-a" class="badge-a">Punto A</th>
+                    <th id="th-b" class="badge-b">Punto B</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>Altura de ola</td>
+                    <td id="cmp-ola-a">--</td>
+                    <td id="cmp-ola-b">--</td>
+                </tr>
+                <tr>
+                    <td>Período</td>
+                    <td id="cmp-per-a">--</td>
+                    <td id="cmp-per-b">--</td>
+                </tr>
+                <tr>
+                    <td>Dirección origen</td>
+                    <td id="cmp-dir-a">--</td>
+                    <td id="cmp-dir-b">--</td>
+                </tr>
+                <tr>
+                    <td>Nivel del mar</td>
+                    <td id="cmp-mar-a">--</td>
+                    <td id="cmp-mar-b">--</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div id="panel-grafico">
+        <button id="cerrar-panel" title="Cerrar gráfico">✕</button>
+        <h4 id="titulo-grafico">Pronóstico 24 horas</h4>
+        <canvas id="graficoMareaOla" height="180"></canvas>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        const mapa = L.map('mapa').setView([-33.4, -71.6], 5);
+
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+            attribution: 'Tiles &copy; Esri'
+        }).addTo(mapa);
+
+        let marcadorA = null;
+        let marcadorB = null;
+        let graficoInstancia = null;
+
+        let modoComparar = false;
+        let turnoComparar = 'A';
+        let datosPuntoA = null;
+        let datosPuntoB = null;
+
+        const caletasChile = [
+            { nombre: "Caleta Camarones", coords: [-19.01, -70.16] },
+            { nombre: "Caleta Pisagua", coords: [-19.60, -70.23] },
+            { nombre: "Iquique / Cavancha", coords: [-20.22, -70.16] },
+            { nombre: "Caleta Chanavayita", coords: [-20.79, -70.23] },
+            { nombre: "Tocopilla", coords: [-22.10, -70.23] },
+            { nombre: "Caleta Cobija", coords: [-22.55, -70.28] },
+            { nombre: "Hornitos", coords: [-22.92, -70.31] },
+            { nombre: "Antofagasta", coords: [-23.65, -70.44] },
+            { nombre: "Caleta Coloso", coords: [-23.76, -70.48] },
+            { nombre: "Paposo", coords: [-25.01, -70.48] },
+            { nombre: "Taltal", coords: [-25.40, -70.50] },
+            { nombre: "Chañaral", coords: [-26.35, -70.65] },
+            { nombre: "Bahía Inglesa / Caldera", coords: [-27.11, -70.88] },
+            { nombre: "Huasco", coords: [-28.46, -71.25] },
+            { nombre: "Caleta Chañaral de Aceituno", coords: [-29.03, -71.50] },
+            { nombre: "Punta de Choros", coords: [-29.25, -71.49] },
+            { nombre: "La Serena / Peñuelas", coords: [-29.95, -71.33] },
+            { nombre: "Tongoy", coords: [-30.26, -71.52] },
+            { nombre: "Los Vilos", coords: [-31.91, -71.53] },
+            { nombre: "Pichidangui", coords: [-32.14, -71.55] },
+            { nombre: "Papudo", coords: [-32.51, -71.47] },
+            { nombre: "Maitencillo", coords: [-32.65, -71.45] },
+            { nombre: "Quintero / Horcón", coords: [-32.75, -71.51] },
+            { nombre: "Valparaíso", coords: [-33.02, -71.66] },
+            { nombre: "Algarrobo", coords: [-33.36, -71.69] },
+            { nombre: "Isla Negra / El Quisco", coords: [-33.44, -71.71] },
+            { nombre: "San Antonio", coords: [-33.60, -71.65] },
+            { nombre: "Matanzas / Navidad", coords: [-33.96, -71.90] },
+            { nombre: "Pichilemu / Punta de Lobos", coords: [-34.41, -72.05] },
+            { nombre: "Bucalemu", coords: [-34.64, -72.07] },
+            { nombre: "Caleta Boyeruca", coords: [-34.71, -72.08] },
+            { nombre: "Llico (Vichuquén)", coords: [-34.77, -72.11] },
+            { nombre: "Iloca / Duao", coords: [-34.94, -72.20] },
+            { nombre: "Constitución", coords: [-35.33, -72.44] },
+            { nombre: "Curanipe / Pelluhue", coords: [-35.84, -72.65] },
+            { nombre: "Cobquecura", coords: [-36.13, -72.81] },
+            { nombre: "Dichato", coords: [-36.54, -72.95] },
+            { nombre: "Tomé", coords: [-36.61, -72.97] },
+            { nombre: "Talcahuano", coords: [-36.70, -73.15] },
+            { nombre: "San Vicente / Tumbes", coords: [-36.68, -73.13] },
+            { nombre: "Coronel / Lota", coords: [-37.05, -73.18] },
+            { nombre: "Lebu", coords: [-37.60, -73.68] },
+            { nombre: "Tirúa", coords: [-38.34, -73.52] },
+            { nombre: "Queule", coords: [-39.39, -73.25] },
+            { nombre: "Niebla / Corral / Valdivia", coords: [-39.87, -73.46] },
+            { nombre: "Mehuín", coords: [-39.44, -73.23] },
+            { nombre: "Maicolpué / Bahía Mansa", coords: [-40.58, -73.76] },
+            { nombre: "Puerto Montt / Angelmó", coords: [-41.50, -72.98] },
+            { nombre: "Calbuco", coords: [-41.78, -73.15] },
+            { nombre: "Ancud (Chiloé)", coords: [-41.86, -73.85] },
+            { nombre: "Castro (Chiloé)", coords: [-42.48, -73.75] },
+            { nombre: "Quellón (Chiloé)", coords: [-43.13, -73.60] },
+            { nombre: "Chaitén", coords: [-42.93, -72.73] },
+            { nombre: "Puerto Cisnes", coords: [-44.74, -72.72] },
+            { nombre: "Puerto Chacabuco / Aysén", coords: [-45.46, -72.84] },
+            { nombre: "Caleta Tortel", coords: [-47.80, -73.56] },
+            { nombre: "Puerto Natales", coords: [-51.73, -72.53] },
+            { nombre: "Punta Arenas", coords: [-53.18, -70.88] }
+        ];
+
+        const datalistEl = document.getElementById("lista-caletas");
+        caletasChile.forEach(caleta => {
+            const option = document.createElement("option");
+            option.value = caleta.nombre;
+            datalistEl.appendChild(option);
+
+            const marcadorCaleta = L.circleMarker(caleta.coords, {
+                radius: 5,
+                color: "#ffffff",
+                weight: 1.5,
+                fillColor: "#38bdf8",
+                fillOpacity: 0.9
+            }).addTo(mapa);
+
+            marcadorCaleta.bindTooltip(caleta.nombre);
+            marcadorCaleta.on('click', function(e) {
+                L.DomEvent.stopPropagation(e);
+                if (!modoComparar) mapa.setView(caleta.coords, 9);
+                consultarPunto(caleta.coords[0], caleta.coords[1], caleta.nombre);
+            });
+        });
+
+        // Alternar modo comparación
+        const btnComparar = document.getElementById("btn-comparar");
+        btnComparar.addEventListener("click", function() {
+            modoComparar = !modoComparar;
+            btnComparar.classList.toggle("activo", modoComparar);
+
+            if (modoComparar) {
+                turnoComparar = 'A';
+                datosPuntoA = null;
+                datosPuntoB = null;
+                if (marcadorB) { mapa.removeLayer(marcadorB); marcadorB = null; }
+                document.getElementById("metricas-grid").style.display = "none";
+                document.getElementById("estado-mar").style.display = "none";
+                document.getElementById("tabla-comparativa").style.display = "table";
+                document.getElementById("subtitulo-panel").textContent =
+                    "Modo Comparador activo: selecciona el Punto A (clic en el mapa o buscador).";
+                resetTablaComparativa();
+            } else {
+                if (marcadorB) { mapa.removeLayer(marcadorB); marcadorB = null; }
+                document.getElementById("tabla-comparativa").style.display = "none";
+                document.getElementById("subtitulo-panel").textContent =
+                    "Busca una caleta o haz clic en cualquier punto del océano para consultar datos reales.";
+            }
+        });
+
+        function resetTablaComparativa() {
+            document.getElementById("th-a").textContent = "Punto A";
+            document.getElementById("th-b").textContent = "Punto B";
+            ["ola", "per", "dir", "mar"].forEach(k => {
+                document.getElementById(`cmp-${k}-a`).textContent = "--";
+                document.getElementById(`cmp-${k}-b`).textContent = "--";
+            });
+        }
+
+        function buscarCaleta() {
+            const texto = document.getElementById("input-caleta").value.trim().toLowerCase();
+            if (!texto) return;
+
+            const encontrada = caletasChile.find(c => c.nombre.toLowerCase().includes(texto));
+            if (encontrada) {
+                if (!modoComparar) mapa.setView(encontrada.coords, 9);
+                consultarPunto(encontrada.coords[0], encontrada.coords[1], encontrada.nombre);
+            } else {
+                alert("No encontré esa caleta en la lista. Prueba escribiendo otro nombre o haz clic directamente en el océano.");
+            }
+        }
+
+        document.getElementById("btn-buscar").addEventListener("click", buscarCaleta);
+        document.getElementById("input-caleta").addEventListener("keydown", function(e) {
+            if (e.key === "Enter") buscarCaleta();
+        });
+
+        function gradosACardinal(grados) {
+            const direcciones = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"];
+            const indice = Math.round(grados / 45) % 8;
+            return direcciones[indice];
+        }
+
+        function describirOleaje(altura, periodo) {
+            let tipoPeriodo = periodo >= 13
+                ? "Período largo (swell / tren de olas de origen lejano)"
+                : periodo >= 9
+                    ? "Período moderado"
+                    : "Período corto (mar de viento local)";
+
+            let tipoAltura = altura >= 2.5
+                ? "Oleaje marcado / alta energía"
+                : altura >= 1.2
+                    ? "Oleaje moderado"
+                    : "Oleaje leve";
+
+            return `${tipoAltura} · ${tipoPeriodo}`;
+        }
+
+        function actualizarPanelSuperior(lugar, hora, lat, lng, ola, periodo, dir, cardinal, marea) {
+            document.getElementById("subtitulo-panel").textContent =
+                `${lugar} (${lat}, ${lng}) · Reporte: ${hora.replace('T', ' ')}`;
+
+            document.getElementById("metricas-grid").style.display = "grid";
+            document.getElementById("kpi-ola").textContent = `${ola} m`;
+            document.getElementById("kpi-periodo").textContent = `${periodo} s`;
+            document.getElementById("kpi-dir").textContent = `${cardinal} (${dir}°)`;
+            document.getElementById("kpi-marea").textContent = `${marea} m`;
+
+            const estadoEl = document.getElementById("estado-mar");
+            estadoEl.style.display = "block";
+            estadoEl.textContent = describirOleaje(ola, periodo);
+        }
+
+        function actualizarTablaComparativa() {
+            if (datosPuntoA) {
+                document.getElementById("th-a").textContent = `A: ${datosPuntoA.nombre}`;
+                document.getElementById("cmp-ola-a").textContent = `${datosPuntoA.ola} m`;
+                document.getElementById("cmp-per-a").textContent = `${datosPuntoA.periodo} s`;
+                document.getElementById("cmp-dir-a").textContent = `${datosPuntoA.cardinal} (${datosPuntoA.dir}°)`;
+                document.getElementById("cmp-mar-a").textContent = `${datosPuntoA.marea} m`;
+            }
+            if (datosPuntoB) {
+                document.getElementById("th-b").textContent = `B: ${datosPuntoB.nombre}`;
+                document.getElementById("cmp-ola-b").textContent = `${datosPuntoB.ola} m`;
+                document.getElementById("cmp-per-b").textContent = `${datosPuntoB.periodo} s`;
+                document.getElementById("cmp-dir-b").textContent = `${datosPuntoB.cardinal} (${datosPuntoB.dir}°)`;
+                document.getElementById("cmp-mar-b").textContent = `${datosPuntoB.marea} m`;
+            }
+        }
+
+        function dibujarGraficoSimple(titulo, horas, alturasOla, nivelesMarea) {
+            const panel = document.getElementById("panel-grafico");
+            const tituloEl = document.getElementById("titulo-grafico");
+            panel.style.display = "block";
+            tituloEl.textContent = `Evolución 24h — ${titulo}`;
+
+            const etiquetas24h = horas.slice(0, 24).map(h => h.slice(11, 16));
+            const ctx = document.getElementById("graficoMareaOla").getContext("2d");
+            if (graficoInstancia) graficoInstancia.destroy();
+
+            graficoInstancia = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: etiquetas24h,
+                    datasets: [
+                        {
+                            label: 'Altura ola (m)',
+                            data: alturasOla.slice(0, 24),
+                            borderColor: '#38bdf8',
+                            backgroundColor: 'rgba(56, 189, 248, 0.18)',
+                            tension: 0.3,
+                            fill: true
+                        },
+                        {
+                            label: 'Nivel mar / marea (m)',
+                            data: nivelesMarea.slice(0, 24),
+                            borderColor: '#fb923c',
+                            tension: 0.3
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: { labels: { color: '#e2e8f0', boxWidth: 12, font: { size: 11 } } }
+                    },
+                    scales: {
+                        x: { ticks: { color: '#cbd5e1', maxTicksLimit: 8, font: { size: 10 } }, grid: { color: 'rgba(148,163,184,0.12)' } },
+                        y: { ticks: { color: '#cbd5e1', font: { size: 10 } }, grid: { color: 'rgba(148,163,184,0.12)' } }
+                    }
+                }
+            });
+        }
+
+        function dibujarGraficoComparativo(pA, pB) {
+            const panel = document.getElementById("panel-grafico");
+            const tituloEl = document.getElementById("titulo-grafico");
+            panel.style.display = "block";
+            tituloEl.textContent = `Comparación 24h: ${pA.nombre} vs. ${pB.nombre}`;
+
+            const etiquetas24h = pA.horas.slice(0, 24).map(h => h.slice(11, 16));
+            const ctx = document.getElementById("graficoMareaOla").getContext("2d");
+            if (graficoInstancia) graficoInstancia.destroy();
+
+            graficoInstancia = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: etiquetas24h,
+                    datasets: [
+                        {
+                            label: `Ola A: ${pA.nombre} (m)`,
+                            data: pA.horasOla.slice(0, 24),
+                            borderColor: '#38bdf8',
+                            tension: 0.3
+                        },
+                        {
+                            label: `Ola B: ${pB.nombre} (m)`,
+                            data: pB.horasOla.slice(0, 24),
+                            borderColor: '#fb923c',
+                            tension: 0.3
+                        },
+                        {
+                            label: `Marea A (m)`,
+                            data: pA.horasMarea.slice(0, 24),
+                            borderColor: '#38bdf8',
+                            borderDash: [4, 4],
+                            tension: 0.3
+                        },
+                        {
+                            label: `Marea B (m)`,
+                            data: pB.horasMarea.slice(0, 24),
+                            borderColor: '#fb923c',
+                            borderDash: [4, 4],
+                            tension: 0.3
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: { labels: { color: '#e2e8f0', boxWidth: 11, font: { size: 10 } } }
+                    },
+                    scales: {
+                        x: { ticks: { color: '#cbd5e1', maxTicksLimit: 8, font: { size: 10 } }, grid: { color: 'rgba(148,163,184,0.12)' } },
+                        y: { ticks: { color: '#cbd5e1', font: { size: 10 } }, grid: { color: 'rgba(148,163,184,0.12)' } }
+                    }
+                }
+            });
+        }
+
+        document.getElementById("cerrar-panel").addEventListener("click", function() {
+            document.getElementById("panel-grafico").style.display = "none";
+        });
+
+        async function consultarPunto(latNum, lngNum, etiquetaLugar = null) {
+            const lat = Number(latNum).toFixed(4);
+            const lng = Number(lngNum).toFixed(4);
+
+            const esPuntoB = modoComparar && turnoComparar === 'B';
+
+            if (!esPuntoB) {
+                if (marcadorA) mapa.removeLayer(marcadorA);
+                marcadorA = L.marker([lat, lng])
+                    .addTo(mapa)
+                    .bindPopup("Consultando datos oceanográficos...")
+                    .openPopup();
+            } else {
+                if (marcadorB) mapa.removeLayer(marcadorB);
+                marcadorB = L.marker([lat, lng])
+                    .addTo(mapa)
+                    .bindPopup("Consultando Punto B...")
+                    .openPopup();
+            }
+
+            const marcadorObjetivo = esPuntoB ? marcadorB : marcadorA;
+            const url = `https://marine-api.open-meteo.com/v1/marine?latitude=${lat}&longitude=${lng}&current=wave_height,wave_direction,wave_period,sea_level_height_msl&hourly=wave_height,sea_level_height_msl&timezone=America/Santiago`;
+
+            try {
+                const respuesta = await fetch(url);
+                const datos = await respuesta.json();
+
+                if (!datos.current || datos.current.wave_height === null) {
+                    marcadorObjetivo.setPopupContent(`<b>Tierra firme</b><br>Lat: ${lat}, Lng: ${lng}<br><i>Haz clic en el océano para ver datos marinos.</i>`);
+                    return;
+                }
+
+                const horaDato = datos.current.time;
+                const alturaOla = datos.current.wave_height;
+                const direccionOla = datos.current.wave_direction;
+                const periodoOla = datos.current.wave_period;
+                const nivelMarea = datos.current.sea_level_height_msl;
+
+                const cardinalOrigen = gradosACardinal(direccionOla);
+                const rotacionAvance = (direccionOla + 180) % 360;
+                const nombreLugar = etiquetaLugar || `${lat}, ${lng}`;
+                const prefijo = modoComparar ? (esPuntoB ? "[B] " : "[A] ") : "";
+
+                marcadorObjetivo.setPopupContent(`
+                    <div style="font-family: Arial, sans-serif; font-size: 13px; min-width: 195px;">
+                        <b>🌊 ${prefijo}${nombreLugar}</b><br>
+                        <small style="color: #555;">Reporte: ${horaDato.replace('T', ' ')}</small><br>
+                        <small>Lat: ${lat} | Lng: ${lng}</small>
+                        <hr style="margin: 6px 0;">
+                        <b>Altura de ola:</b> ${alturaOla} m<br>
+                        <b>Período:</b> ${periodoOla} s<br>
+                        <b>Origen ola:</b> ${direccionOla}° (${cardinalOrigen})
+                        <span style="display: inline-block; transform: rotate(${rotacionAvance}deg); font-size: 16px; margin-left: 4px;" title="Dirección de avance">➤</span><br>
+                        <b>Nivel del mar (marea):</b> ${nivelMarea} m
+                    </div>
+                `);
+
+                if (!modoComparar) {
+                    actualizarPanelSuperior(
+                        nombreLugar, horaDato, lat, lng,
+                        alturaOla, periodoOla, direccionOla, cardinalOrigen, nivelMarea
+                    );
+                    if (datos.hourly && datos.hourly.time) {
+                        dibujarGraficoSimple(
+                            nombreLugar, datos.hourly.time,
+                            datos.hourly.wave_height, datos.hourly.sea_level_height_msl
+                        );
+                    }
+                } else {
+                    const registro = {
+                        nombre: nombreLugar,
+                        ola: alturaOla,
+                        periodo: periodoOla,
+                        dir: direccionOla,
+                        cardinal: cardinalOrigen,
+                        marea: nivelMarea,
+                        horas: datos.hourly.time,
+                        horasOla: datos.hourly.wave_height,
+                        horasMarea: datos.hourly.sea_level_height_msl
+                    };
+
+                    if (!esPuntoB) {
+                        datosPuntoA = registro;
+                        turnoComparar = 'B';
+                        document.getElementById("subtitulo-panel").textContent =
+                            `Punto A listo (${nombreLugar}). Ahora elige el Punto B.`;
+                    } else {
+                        datosPuntoB = registro;
+                        turnoComparar = 'A';
+                        document.getElementById("subtitulo-panel").textContent =
+                            `Comparando A vs B (haz otro clic si quieres reemplazar A).`;
+                    }
+
+                    actualizarTablaComparativa();
+
+                    if (datosPuntoA && datosPuntoB) {
+                        dibujarGraficoComparativo(datosPuntoA, datosPuntoB);
+                    } else if (datosPuntoA) {
+                        dibujarGraficoSimple(
+                            `Punto A: ${datosPuntoA.nombre}`, datosPuntoA.horas,
+                            datosPuntoA.horasOla, datosPuntoA.horasMarea
+                        );
+                    }
+                }
+
+            } catch (error) {
+                marcadorObjetivo.setPopupContent("Error al conectar con los datos.");
+                console.error(error);
+            }
+        }
+
+        mapa.on('click', function(evento) {
+            consultarPunto(evento.latlng.lat, evento.latlng.lng);
+        });
+    </script>
+
+</body>
+</html>

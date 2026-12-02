@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Portal de Visores Geográficos</title>
+    <style>
+        body {
+            margin: 0;
+            font-family: 'Segoe UI', Arial, sans-serif;
+            background: #0b192c;
+            color: #f8fafc;
+            padding: 36px 20px;
+        }
+        .contenedor {
+            max-width: 850px;
+            margin: 0 auto;
+        }
+        h1 {
+            margin: 0 0 8px 0;
+            color: #7dd3fc;
+            font-size: 28px;
+        }
+        p.subtitulo {
+            margin: 0 0 28px 0;
+            color: #cbd5e1;
+            font-size: 15px;
+        }
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            gap: 18px;
+        }
+        .tarjeta {
+            background: rgba(15, 38, 66, 0.92);
+            border: 1px solid rgba(125, 211, 252, 0.25);
+            border-radius: 12px;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+        .tarjeta h2 {
+            margin: 0 0 8px 0;
+            font-size: 18px;
+            color: #f8fafc;
+        }
+        .tarjeta p {
+            margin: 0 0 18px 0;
+            font-size: 13.5px;
+            color: #cbd5e1;
+            line-height: 1.45;
+        }
+        .btn-abrir {
+            display: inline-block;
+            text-align: center;
+            text-decoration: none;
+            background: #0284c7;
+            color: #ffffff;
+            padding: 10px 14px;
+            border-radius: 8px;
+            font-weight: 600;
+            font-size: 13.5px;
+        }
+        .btn-abrir:hover {
+            background: #0369a1;
+        }
+        .proximamente {
+            opacity: 0.7;
+            border-style: dashed;
+        }
+    </style>
+</head>
+<body>
+    <div class="contenedor">
+        <h1>🌍 Visores de Geografía</h1>
+        <p class="subtitulo">Exploración interactiva con datos reales para analizar procesos geográficos.</p>
+
+        <div class="grid">
+            <div class="tarjeta">
+                <div>
+                    <h2>🌊 Mareas y Oleaje — Chile</h2>
+                    <p>Consulta altura de ola, período, dirección, nivel del mar, pronóstico de 24h y comparación entre dos puntos de la costa.</p>
+                </div>
+                <a class="btn-abrir" href="./mareas-oleaje-chile/index.html">Abrir visor</a>
+            </div>
+
+            <div class="tarjeta proximamente">
+                <div>
+                    <h2>🌦️ Próximo visor</h2>
+                    <p>Espacio reservado para sumar otro tema de geografía.</p>
+                </div>
+                <span style="font-size: 12.5px; color: #94a3b8;">En preparación</span>
+            </div>
+        </div>
+    </div>
+</body>
+</html>
